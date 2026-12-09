@@ -5,7 +5,7 @@ from pathlib import Path
 import json
 import sys
 
-from .drive import drive, run_folder
+from .drive import CRUISE_MPS, drive, run_folder
 from .route import DEFAULT_ROUTE, Route
 from .sim import Car, PORT
 
@@ -66,7 +66,7 @@ def main():
         p.add_argument("--port", type=int, default=PORT)
         if name != "probe":
             p.add_argument("--route", type=Path, default=DEFAULT_ROUTE)
-            p.add_argument("--speed", type=float, default=6.2, help="Cruise cap in m/s")
+            p.add_argument("--speed", type=float, default=CRUISE_MPS, help="Cruise cap in m/s")
         if name == "drive":
             p.add_argument("--laps", type=int, default=0, help="0 means continuous")
             p.add_argument("--timeout", type=float, default=0.0)
@@ -83,8 +83,8 @@ def main():
                     args.image.parent.mkdir(parents=True, exist_ok=True)
                     args.image.write_bytes(car.camera())
                 return 0
-            if not 1.0 <= args.speed <= 8.0:
-                parser.error("--speed must be between 1 and 8 m/s")
+            if not 1.0 <= args.speed <= 9.0:
+                parser.error("--speed must be between 1 and 9 m/s")
             route = Route(args.route)
             if args.command == "console":
                 return console(car, route, args.speed)

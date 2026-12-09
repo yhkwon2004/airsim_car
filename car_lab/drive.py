@@ -5,11 +5,13 @@ from pathlib import Path
 from time import monotonic, sleep
 import csv
 import json
+import sys
 
 from .sim import Car
 
 PERIOD_S = 0.10
 CORRIDOR_M = 2.6
+CRUISE_MPS = 8.2
 
 
 def run_folder():
@@ -33,7 +35,7 @@ def drive(car, route, laps, cruise, out, timeout=0.0, check_key=None):
     path = out / "telemetry.csv"
     fields = ("elapsed_s", "sim_time_ns", "x_ned_m", "y_ned_m", "speed_mps", "route_progress_m",
               "path_error_m", "depth_clearance_m", "approach_clearance_m", "target_speed_mps",
-              "steering", "throttle", "brake", "laps")
+              "steering", "throttle", "brake", "decision", "laps")
     error = None
     try:
         car.park()
@@ -41,6 +43,8 @@ def drive(car, route, laps, cruise, out, timeout=0.0, check_key=None):
             log = csv.DictWriter(stream, fieldnames=fields)
             log.writeheader()
             last_time_bucket = -1
+            last_mode = ""
+            speed_integral = 0.0
             unchanged = 0
             while True:
                 tick = monotonic()
@@ -80,7 +84,7 @@ def drive(car, route, laps, cruise, out, timeout=0.0, check_key=None):
                 lap = int(progress / route.length)
                 if lap > completed:
                     completed = lap
-                    print(f"{lap}바퀴 완료 · {total:.0f} m · {elapsed:.1f} s", flush=True)
+                    print(f"\n{lap}바퀴 완료 · {total:.0f} m · {elapsed:.1f} s", flush=True)
                 if laps and completed >= laps:
                     reason = "completed"
                     break
@@ -94,12 +98,19 @@ def drive(car, route, laps, cruise, out, timeout=0.0, check_key=None):
                     safe_speed = min(safe_speed, 2.25)
                 guard = safe_speed < target
                 guard_samples += int(guard)
+                mode = "depth_slow" if guard else ("curve" if target < cruise - 0.3 else "track")
                 target = min(target, safe_speed)
                 delta = target - state.speed
-                throttle = min(0.58, 0.07 + 0.20 * delta) if delta >= 0 and target > 0 else 0.0
-                brake = min(1.0, max(0.12, -0.45 * delta)) if delta < -0.18 else 0.0
+                dt = min(0.25, max(0.02, (state.time_ns - prior_state.time_ns) / 1e9))
+                speed_integral = min(1.9, max(0.0, speed_integral + delta * dt))
+                throttle = min(0.78, max(0.0, 0.09 + 0.29 * delta + 0.22 * speed_integral))
+                brake = min(1.0, max(0.14, -0.55 * delta)) if delta < -0.22 else 0.0
                 if clearance < 2.8:
                     brake = 1.0
+                    mode = "emergency_brake"
+                if brake or target <= 0:
+                    throttle = 0.0
+                    speed_integral = 0.0
                 if check_key is not None:
                     key = check_key()
                     if key:
@@ -110,15 +121,18 @@ def drive(car, route, laps, cruise, out, timeout=0.0, check_key=None):
                     round(elapsed, 4), state.time_ns, round(state.x, 4), round(state.y, 4),
                     round(state.speed, 4), round(progress, 4), round(lateral, 4), round(clearance, 3),
                     round(nearby, 3), round(target, 3), round(steering, 4), round(throttle, 4), round(brake, 4),
-                    completed,
+                    mode, completed,
                 ), strict=True)))
                 count += 1
-                bucket = int(elapsed / 5)
-                if bucket != last_time_bucket:
-                    print(f"{elapsed:5.0f}s · {state.speed:4.1f} m/s · {progress:6.1f} m · "
-                          f"경로 편차 {lateral:.2f} m · 전방 {clearance:.1f} m", flush=True)
+                bucket = int(elapsed / (0.20 if sys.stdout.isatty() else 3.0))
+                if bucket != last_time_bucket or mode != last_mode:
+                    line = (f"{elapsed:5.1f}s | {mode:16} | {state.speed*3.6:4.1f}/{target*3.6:4.1f} km/h | "
+                            f"steer {steering:+.2f} gas {throttle:.2f} brake {brake:.2f} | "
+                            f"front {clearance:4.1f}m err {lateral:.2f}m | {completed} lap")
+                    print(line, flush=True)
                     stream.flush()
                     last_time_bucket = bucket
+                    last_mode = mode
                 prior_state, previous = state, s
                 sleep(max(0.0, PERIOD_S - (monotonic() - tick)))
     except KeyboardInterrupt:
