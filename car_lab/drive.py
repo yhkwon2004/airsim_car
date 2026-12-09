@@ -100,7 +100,7 @@ def drive(car, route, laps, cruise, out, timeout=0.0, check_key=None, before_pla
                     reason = "stale_depth"
                     break
                 plan_started = perf_counter()
-                predictor.observe(points, stamp)
+                predictor.observe(points, stamp, state)
                 plan = predictor.choose(route, state, s, route.target_speed(s, cruise), cruise)
                 planning_ms = (perf_counter() - plan_started) * 1000
                 steering, _ = route.steer(state, s, plan.offset)

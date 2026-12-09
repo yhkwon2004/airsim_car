@@ -47,6 +47,13 @@ class PredictTest(unittest.TestCase):
         self.assertEqual(moving.moving, 1)
         self.assertLess(moving.ttc, static.ttc)
 
+    def test_occluded_static_cells_stay_through_the_pass(self):
+        self.predictor.observe(self.obstacle(38.25, [-0.55]), 10**9, self.state)
+        self.predictor.observe(np.empty((0, 2)), 1_200_000_000, self.state)
+        self.assertLess(self.decide().ttc, inf)
+        self.predictor.observe(np.empty((0, 2)), 2_800_000_000, self.state)
+        self.assertEqual(self.decide().ttc, inf)
+
 
 if __name__ == "__main__":
     unittest.main()
