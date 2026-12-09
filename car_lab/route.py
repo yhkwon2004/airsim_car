@@ -44,9 +44,14 @@ class Route:
         best = np.where(eligible, errors, np.inf).argmin()
         return float(s[best]), float(errors[best])
 
-    def steer(self, state, s):
+    def steer(self, state, s, offset=0.0):
         lookahead = 2.7 + 0.46 * state.speed
-        delta = self.at(s + lookahead) - (state.x, state.y)
+        aim = s + lookahead
+        target = self.at(aim)
+        if offset:
+            dx, dy = self.at(aim + 0.5) - self.at(aim - 0.5)
+            target += offset * np.array((-dy, dx)) / np.hypot(dx, dy)
+        delta = target - (state.x, state.y)
         right = -sin(state.yaw) * delta[0] + cos(state.yaw) * delta[1]
         curvature = 2 * right / max(float(delta @ delta), 0.25)
         steering = float(np.clip(atan(2.75 * curvature) / 0.61, -0.92, 0.92))

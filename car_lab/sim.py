@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from math import atan2, radians, tan
 from pathlib import Path
 from secrets import randbelow
+from time import sleep
 import socket
 import sys
 
@@ -88,6 +89,11 @@ class Car:
         if not self.call("isApiControlEnabled", ""):
             raise RuntimeError("AirSim car API control is unavailable")
 
+    def reset(self):
+        self.call("reset")
+        # The packaged map applies reset asynchronously on the game thread.
+        sleep(0.6)
+
     def control(self, steering=0.0, throttle=0.0, brake=0.0, handbrake=False):
         self.call("setCarControls", {
             "throttle": float(throttle), "steering": float(steering), "brake": float(brake),
@@ -114,7 +120,7 @@ class Car:
             return payload.encode("utf-8", "surrogateescape")
         return bytes(payload)
 
-    def clearance(self, curvature, road_z):
+    def obstacles(self, road_z):
         frame = self.image(depth=True)
         h, w = frame["height"], frame["width"]
         if h < 24 or w < 32 or not frame["image_data_float"]:
@@ -129,16 +135,16 @@ class Car:
             raise RuntimeError("AirSim returned an incomplete depth frame")
         forward = band / np.sqrt(1 + right**2 + down**2)
         lateral = forward * right
-        center = np.clip(0.5 * curvature * forward**2, -3.0, 3.0)
         q = frame["camera_orientation"]
         qw, qx, qy, qz = (q[f"{axis}_val"] for axis in "wxyz")
         # Project depth into NED to retain low obstacles while rejecting road pixels.
-        ray_z = 2*(qx*qz-qy*qw) + 2*(qy*qz+qx*qw)*right + (1-2*(qx*qx+qy*qy))*down
-        world_z = frame["camera_position"]["z_val"] + forward * ray_z
-        raised = (forward > 0.15) & (forward < 16.0) & (world_z < road_z - 0.22) & (world_z > road_z - 2.6)
-        lateral_error = abs(lateral - center)
-        distances = []
-        for width in (1.38, 3.35):
-            points = forward[raised & (lateral_error < width)]
-            distances.append(float(np.partition(points, 7)[7]) if points.size >= 8 else 16.0)
-        return tuple(distances)
+        fwd = np.array([1-2*(qy*qy+qz*qz), 2*(qx*qy+qz*qw), 2*(qx*qz-qy*qw)])
+        side = np.array([2*(qx*qy-qz*qw), 1-2*(qx*qx+qz*qz), 2*(qy*qz+qx*qw)])
+        down_axis = np.array([2*(qx*qz+qy*qw), 2*(qy*qz-qx*qw), 1-2*(qx*qx+qy*qy)])
+        position = np.array([frame["camera_position"][f"{axis}_val"] for axis in "xyz"])
+        z = position[2] + forward * (fwd[2] + side[2]*right + down_axis[2]*down)
+        mask = (forward > 0.15) & (forward < 30.0) & (abs(lateral) < 7.0)
+        mask &= (z < road_z - 0.22) & (z > road_z - 2.6)
+        local = np.column_stack((forward[mask], lateral[mask], (forward*down)[mask]))
+        world = local @ np.stack((fwd[:2], side[:2], down_axis[:2])) + position[:2]
+        return world, frame["time_stamp"]

@@ -43,7 +43,7 @@ def console(car, route, cruise):
                 car.park()
                 print("정지 요청 · 브레이크 유지", flush=True)
             elif key == "1":
-                car.call("reset")
+                car.reset()
                 car.enable()
                 car.park()
                 print("차량 초기화 완료", flush=True)
@@ -91,8 +91,7 @@ def main():
             if args.laps < 0 or not 0.0 <= args.timeout < float("inf"):
                 parser.error("--laps and --timeout must be nonnegative")
             if args.reset:
-                car.state()
-                car.call("reset")
+                car.reset()
             report, _ = drive(car, route, args.laps, args.speed, args.out or run_folder(), args.timeout)
             return 0 if report["status"] in ("completed", "operator") and not report["error"] else 1
     except (OSError, ValueError, RuntimeError) as error:
