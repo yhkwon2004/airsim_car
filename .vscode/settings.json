@@ -1,0 +1,14 @@
+{
+  "python.defaultInterpreterPath": "${workspaceFolder}/.venv/Scripts/python.exe",
+  "terminal.integrated.profiles.windows": {
+    "AirSim 차량 조작": {
+      "path": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-X", "utf8", "-u", "-m", "car_lab", "console"],
+      "overrideName": true
+    }
+  },
+  "terminal.integrated.defaultProfile.windows": "AirSim 차량 조작",
+  "terminal.integrated.automationProfile.windows": {
+    "path": "${env:WINDIR}/System32/WindowsPowerShell/v1.0/powershell.exe"
+  }
+}

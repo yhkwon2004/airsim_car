@@ -1,0 +1,30 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "차량 0 · AirSim 열기",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-File", "${workspaceFolder}/start-sim.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "차량 1 · 숫자 조작 콘솔",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-X", "utf8", "-u", "-m", "car_lab", "console"],
+      "options": {"cwd": "${workspaceFolder}"},
+      "presentation": {"focus": true, "panel": "dedicated"},
+      "problemMatcher": []
+    },
+    {
+      "label": "차량 3 · 세 바퀴 검증",
+      "type": "process",
+      "command": "${workspaceFolder}/.venv/Scripts/python.exe",
+      "args": ["-X", "utf8", "-u", "-m", "car_lab", "drive", "--laps", "3", "--reset"],
+      "options": {"cwd": "${workspaceFolder}"},
+      "presentation": {"reveal": "always", "panel": "dedicated"},
+      "problemMatcher": []
+    }
+  ]
+}
